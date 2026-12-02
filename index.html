@@ -111,6 +111,12 @@
           <div class="stage-meta">
             <span class="round-label">Round <span id="round">1</span></span>
             <span class="badge" id="phaseBadge"></span>
+            <label class="sizing-control">Sizing
+              <select id="sizingMode" data-testid="sizing-mode" aria-label="Sizing mode" title="Switching sizing clears current votes">
+                <option value="points">Story points</option>
+                <option value="tshirt">T-shirt sizes</option>
+              </select>
+            </label>
             <span class="actor-line" id="actorLine" data-testid="actor-line" role="status" aria-live="polite"></span>
           </div>
           <input class="question" id="question" data-testid="question" placeholder="Story for this round…" autocomplete="off">

@@ -639,3 +639,11 @@ html.in-lobby footer {
 
 .character-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .character-actions .join-btn { flex: 1; }
+
+/* Room-wide sizing, beside the round so every player sees the active scale. */
+.sizing-control { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
+.sizing-control select { min-height: 36px; max-width: 150px; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.sizing-control select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (max-width: 600px) {
+  #playCard .cards.tshirt { grid-template-columns: repeat(4, 1fr); }
+}

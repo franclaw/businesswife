@@ -48,6 +48,7 @@ function bindImgFallback(root) {
     (i.closest(".bw-framed") || i).replaceWith(s);
   }; });
 }
+const TSHIRT_CARDS = ["XL", "L", "M", "S", "XS", "?", "☕"];
 const CARDS = ["1","2","3","5","8","13","21","34","55","?","∞","☕"];
 
 let roomId = null;
@@ -476,20 +477,37 @@ function rememberVote(v) {
   localStorage.setItem("sbw_myvote_round", String(lastState?.round ?? ""));
   localStorage.setItem("sbw_myvote_room", roomId || "");
 }
-CARDS.forEach(c => {
-  const b = document.createElement("button");
-  b.className = "poker-card";
-  b.textContent = c;
-  b.dataset.v = c;
-  b.dataset.testid = "card";
-  b.onclick = async () => {
-    if (!mySecret) return;
-    rememberVote(c);
-    await act("/vote", { value: c });
-    refreshState();
-  };
-  $("cards").appendChild(b);
-});
+let renderedSizing = null;
+function renderDeck(mode) {
+  if (renderedSizing === mode) return;
+  renderedSizing = mode;
+  $("cards").replaceChildren();
+  $("cards").classList.toggle("tshirt", mode === "tshirt");
+  (mode === "tshirt" ? TSHIRT_CARDS : CARDS).forEach(c => {
+    const b = document.createElement("button");
+    b.className = "poker-card";
+    b.textContent = c;
+    b.dataset.v = c;
+    b.dataset.testid = "card";
+    b.onclick = async () => {
+      if (!mySecret) return;
+      const res = await act("/vote", { value: c });
+      if (res && res.ok) rememberVote(c);
+      await refreshState();
+    };
+    $("cards").appendChild(b);
+  });
+}
+$("sizingMode").onchange = async () => {
+  const mode = $("sizingMode").value;
+  if (lastState?.players.some(p => p.hasVoted) &&
+      !confirm("Switch sizing for everyone? Current votes will be cleared. Revealed results stay in past rounds.")) {
+    $("sizingMode").value = lastState.sizingMode || "points";
+    return;
+  }
+  try { await act("/sizing", { sizingMode: mode }); }
+  finally { await refreshState(); }
+};
 
 function refreshState() {
   if (!roomId) return Promise.resolve();
@@ -573,17 +591,18 @@ $("question").addEventListener("blur", () => { saveQuestion(); });
 // --- Live state ---
 function formatSummary(sum) {
   if (!sum) return "";
-  const median = sum.median != null ? escapeHtml(String(sum.median)) : "—";
+  const tshirt = sum.sizingMode === "tshirt";
+  const median = tshirt ? escapeHtml(sum.mostPicked || "—") : sum.median != null ? escapeHtml(String(sum.median)) : "—";
   const count = sum.count || 0;
   const specialNote = sum.special && sum.special.length
     ? sum.special.map(x => escapeHtml(String(x))).join(", ")
     : "";
-  return `<span class="median-lbl">Median</span>
+  return `<span class="median-lbl">${tshirt ? "Most picked" : "Median"}</span>
     <div class="median-hero" data-testid="summary-median">${median}</div>
     <div class="substats">
       <span>Votes <span class="val">${count}</span></span>
     </div>
-    ${specialNote ? `<div class="spread">Non-numeric: ${specialNote}</div>` : ""}`;
+    ${specialNote ? `<div class="spread">${tshirt ? "Other cards" : "Non-numeric"}: ${specialNote}</div>` : ""}`;
 }
 
 function renderHistory(history) {
@@ -599,11 +618,12 @@ function renderHistory(history) {
   list.innerHTML = items.map(h => {
     const q = h.question ? escapeHtml(h.question) : '<em style="color:var(--faint)">No question</em>';
     const s = h.summary || {};
-    const median = s.median != null ? escapeHtml(String(s.median)) : "—";
+    const tshirt = (h.sizingMode || s.sizingMode) === "tshirt";
+    const median = tshirt ? escapeHtml(s.mostPicked || "—") : s.median != null ? escapeHtml(String(s.median)) : "—";
     const count = s.count || 0;
     return `<div class="history-item" data-testid="history-item">
       <div class="hq">Round ${h.round}: ${q}</div>
-      <div class="hm">median ${median} · ${count} votes</div>
+      <div class="hm">${tshirt ? "T-shirt · most picked" : "median"} ${median} · ${count} votes</div>
     </div>`;
   }).join("");
 }
@@ -635,6 +655,9 @@ function render(s) {
   }
 
   const me = s.players.find(p => p.id === myId);
+  renderDeck(s.sizingMode || "points");
+  $("sizingMode").value = s.sizingMode || "points";
+  $("sizingMode").disabled = !me || me.role === "observer";
   const amHost = !!(me && (me.isHost || me.id === s.hostId));
 
   const hostBar = $("hostBar");
@@ -799,6 +822,7 @@ function actorPhrase(a, s) {
     case "reveal": return "revealed the cards";
     case "revote": return "started a re-vote";
     case "next": return "started round " + (a.detail || s.round);
+    case "sizing": return "switched to " + (a.detail === "tshirt" ? "T-shirt sizes" : "story points");
     case "question": return "changed the story";
     case "kick": return "removed " + displayName(a.detail);
     case "lock": return "locked joining";
